@@ -15,32 +15,28 @@ st.title("🧠 Gemini Decision Copilot")
 st.caption("Turn complex questions into clear decisions using Gemini")
 
 # ==============================
-# 🔑 GOOGLE API KEY (SECURE)
+# 🔑 API KEY (SAFE)
 # ==============================
-# The API key is NOT hardcoded.
-# It is read securely from Streamlit Secrets.
-
 try:
     GOOGLE_API_KEY = st.secrets["GOOGLE_API_KEY"]
-except KeyError:
-    st.error("❌ GOOGLE_API_KEY not found in Streamlit secrets.")
-    st.stop()
-
-genai.configure(api_key=GOOGLE_API_KEY)
+    genai.configure(api_key=GOOGLE_API_KEY)
+    api_available = True
+except Exception:
+    api_available = False
 
 # ==============================
-# 🧠 LOAD GEMINI MODEL
+# 🧠 LOAD MODEL
 # ==============================
 @st.cache_resource
 def load_model():
     return genai.GenerativeModel("gemini-1.5-flash")
 
-model = load_model()
+model = load_model() if api_available else None
 
 # ==============================
-# 🏆 DECISION COPILOT PROMPT
+# 🏆 SYSTEM PROMPT
 # ==============================
-DECISION_SYSTEM_PROMPT = """
+SYSTEM_PROMPT = """
 You are a Decision Copilot.
 
 Your task is to help the user MAKE A DECISION.
@@ -75,7 +71,7 @@ CONFIDENCE LEVEL:
 """
 
 # ==============================
-# 🖥️ UI INPUT
+# 🖥️ UI
 # ==============================
 st.subheader("🔍 Enter Your Decision Question")
 
@@ -87,55 +83,80 @@ query = st.text_area(
 
 max_words = st.slider(
     "Max response length (words)",
-    min_value=150,
-    max_value=500,
-    value=300,
-    step=50
+    150, 500, 300, 50
+)
+
+demo_mode = st.checkbox(
+    "🧪 Demo mode (use sample Gemini output)",
+    value=not api_available
 )
 
 run = st.button("🚀 Get Decision")
 
 # ==============================
-# 🛡️ DEMO SAFETY (FREE TIER)
+# 🧪 DEMO OUTPUT
 # ==============================
-if "requests" not in st.session_state:
-    st.session_state.requests = 0
+def show_demo_output():
+    st.markdown("""
+### KEY FACTORS:
+- Personal interest in theory vs applied work
+- Long-term career flexibility
+- Job market demand
+- Learning curve and math intensity
 
-MAX_REQUESTS = 5  # prevents abuse & saves quota
+### OPTIONS ANALYSIS:
+**Computer Science**
+- Pros: Strong fundamentals, wide career options, software engineering roles
+- Cons: More theory, competitive field
+
+**Data Science**
+- Pros: High demand, data-driven roles, applied problem solving
+- Cons: Requires strong statistics, domain knowledge
+
+### RISKS & UNCERTAINTIES:
+- Job market trends may change
+- Personal interests may evolve
+
+### FINAL RECOMMENDATION:
+- Choose **Computer Science** if you want long-term flexibility and strong fundamentals.
+- Choose **Data Science** if you enjoy analytics, statistics, and applied problem-solving.
+
+### CONFIDENCE LEVEL:
+- Medium — depends on individual strengths and interests.
+""")
 
 # ==============================
-# ⚙️ RUN GEMINI
+# ⚙️ RUN LOGIC
 # ==============================
 if run:
     if not query.strip():
         st.warning("Please enter a decision question.")
         st.stop()
 
-    if st.session_state.requests >= MAX_REQUESTS:
-        st.warning("⚠️ Demo limit reached. Please try again later.")
-        st.stop()
-
-    st.session_state.requests += 1
-
-    final_prompt = f"""
-{DECISION_SYSTEM_PROMPT}
+    if demo_mode:
+        st.info("🧪 Demo mode enabled. Showing sample Gemini output.")
+        show_demo_output()
+    else:
+        try:
+            final_prompt = f"""
+{SYSTEM_PROMPT}
 
 USER DECISION:
 {query}
 
 IMPORTANT:
-- Keep total output under {max_words} words
-- Avoid repetition
+- Keep output under {max_words} words
 """
+            with st.spinner("Gemini is analyzing your decision..."):
+                response = model.generate_content(final_prompt)
+                time.sleep(0.5)
 
-    with st.spinner("Gemini is analyzing your decision..."):
-        try:
-            response = model.generate_content(final_prompt)
-            time.sleep(0.5)
-            st.success("✅ Decision Ready")
+            st.success("✅ Gemini Decision Generated")
             st.markdown(response.text)
-        except Exception as e:
-            st.error("❌ Gemini API error. Please try again later.")
+
+        except Exception:
+            st.warning("⚠️ Gemini API unavailable. Switching to demo output.")
+            show_demo_output()
 
 # ==============================
 # ℹ️ FOOTER
@@ -143,5 +164,7 @@ IMPORTANT:
 st.markdown("---")
 st.caption(
     "⚠️ Educational decision-support tool. "
-    "Built using the official Gemini API for hackathon demonstration."
+    "Built using the official Gemini API for hackathon demonstration. "
+    "Demo-mode fallback included for API quota limitations."
 )
+
